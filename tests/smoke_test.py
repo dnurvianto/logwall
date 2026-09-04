@@ -209,6 +209,11 @@ check("blacklist: legacy format upgraded to PERMANENT",
       legacy and legacy.tier == "PERMANENT", legacy.tier if legacy else None)
 check("blacklist: malformed line rejected",
       apply_engine.parse_blacklist_line("garbage line here") is None)
+date_reason = apply_engine.parse_blacklist_line(
+    "185.199.108.11    # 2026-08-14 08:30 | 2026-07-30 10:42 | PERMANENT | strike=1 | expires=-")
+check("blacklist: date-shaped reason relabeled as LegacyImport",
+      date_reason and date_reason.reason == apply_engine.LEGACY_IMPORT_REASON,
+      date_reason.reason if date_reason else None)
 check("comment: shell metacharacters stripped for ipset",
       apply_engine.sanitize_comment('bad"; rm -rf /; #`whoami`') ==
       "bad rm -rf / whoami",

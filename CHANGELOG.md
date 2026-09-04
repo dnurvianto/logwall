@@ -2,6 +2,27 @@
 
 Every significant change to logwall. Versions follow [SemVer](https://semver.org/).
 
+## 1.0.0-rc19 — 2026-09-04 (a migrated timestamp read as a reason, forever)
+
+`parse_blacklist_line()` accepts an older two-field comment layout, `IP # date | reason`, for
+entries carried over from a pre-logwall blocklist. It never checked that the second field was
+actually a reason. Found on a production host after a citizen reported the public site
+unreachable from a mobile connection: 1079 of 1545 blacklist entries — bulk-migrated from a
+retired blocker whose own export format was `IP # first-seen | last-seen`, no reason field at
+all — had a second timestamp sitting in the reason slot. Once parsed that way, `to_line()` wrote
+it straight back on every subsequent apply, so the mislabeling was permanent and indistinguishable
+from a live detection. Among the affected addresses: a cluster inside an Indonesian mobile
+carrier's range, individually and permanently blocked with zero evidence tied to this host —
+exactly the kind of entry CGNAT hands to a different, innocent subscriber later.
+
+A reason field that itself looks like a date (`^\d{4}-\d{2}-\d{2}`) is no longer trusted as one.
+It is relabeled `LegacyImport (reason lost during migration)` — a marker that says plainly where
+the entry came from, distinct from anything logwall's own audit engine produced. This changes
+nothing about who stays blocked: it is a labeling fix, not a re-validation pass. Existing bad
+entries already on disk keep their wrong reason text until re-written; this only stops new ones
+from being mislabeled the same way. Whether previously-migrated entries deserve to stay blocked is
+a server-side data question, not something this parser can or should decide.
+
 ## 1.0.0-rc18 — 2026-08-20 (the CDN guard never ran on a CSF host)
 
 `webserver_guard_apply` — both rc16's nginx side and rc17's LiteSpeed side — was called from inside

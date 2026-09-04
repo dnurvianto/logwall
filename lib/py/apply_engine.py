@@ -93,6 +93,21 @@ class BlacklistEntry:
                 f"strike={self.strike} | expires={expires}\n")
 
 
+
+# A comment field lifted from a pre-logwall blocklist sometimes carries a
+# second timestamp instead of a real reason — some migrations exported their
+# own `IP # first-seen | last-seen` layout, and that second date lands in
+# exactly the slot this parser treats as `reason`. Trusting it blindly makes a
+# migration artifact indistinguishable from a live logwall detection forever
+# after: same PERMANENT tier, same weight in offender_history's `class`, no
+# marker that nothing on this host ever actually observed the address attack
+# anything. This does not decide whether the entry stays blocked — that is a
+# server-side call about the imported data, not logwall's — it only refuses to
+# misreport where the "reason" came from.
+_DATE_LIKE_REASON = re.compile(r"^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2})?$")
+LEGACY_IMPORT_REASON = "LegacyImport (reason lost during migration)"
+
+
 def parse_blacklist_line(line):
     """
     Accepts both the current format and the older `IP  # date | reason` layout.
@@ -110,7 +125,13 @@ def parse_blacklist_line(line):
 
     fields = [part.strip() for part in comment.split("|")] if comment else []
     date = fields[0] if fields else datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    reason = fields[1] if len(fields) > 1 else "Imported entry"
+    raw_reason = fields[1] if len(fields) > 1 else None
+    if raw_reason is None:
+        reason = "Imported entry"
+    elif _DATE_LIKE_REASON.match(raw_reason):
+        reason = LEGACY_IMPORT_REASON
+    else:
+        reason = raw_reason
     tier = TIER_PERMANENT
     strike = 1
     expires = None
