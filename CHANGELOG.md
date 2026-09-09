@@ -2,6 +2,26 @@
 
 Every significant change to logwall. Versions follow [SemVer](https://semver.org/).
 
+## 1.0.0-rc20 — 2026-09-09 (one loud neighbour, one blocked /24)
+
+`SubnetCoordinatedAttack` (and its IPv6 counterpart, `Subnet6CoordinatedAttack`) sums
+wp-login/xmlrpc/recon/401 intent across every address in a network and blocks the whole range
+PERMANENT once the total clears `THRESHOLD_SUBNET_INTENT`. Nothing checked how many addresses
+that total actually came from. Found on a production host after a citizen reported a government
+site unreachable from a mobile connection: a /24 belonging to an Indonesian mobile carrier
+(IOH) was blocked on nine active addresses, of which access logs showed exactly one individually
+tripped any signal at all — the other eight were ordinary Android browsers whose only fault was
+sharing that carrier's CGNAT range with it.
+
+`TrafficWindow.subnet_intent_contributors()` now counts, per network, how many distinct
+addresses individually cleared a floor on the same intent sum — not just the network's combined
+total. A range needs at least `SUBNET_MIN_CONTRIBUTORS` (default 2) individually-contributing
+addresses to be blocked PERMANENT as coordinated; below that, it starts at TEMP instead, so a
+single actor sharing a range with real neighbours expires on its own rather than staying blocked
+forever. A genuine multi-address attack is unaffected — it already clears the new bar along with
+the old one. Escalation from TEMP to PERMANENT on repeat reuses the same strike ladder every
+other TEMP block already goes through; no new mechanism was needed for that half of the fix.
+
 ## 1.0.0-rc19 — 2026-09-04 (a migrated timestamp read as a reason, forever)
 
 `parse_blacklist_line()` accepts an older two-field comment layout, `IP # date | reason`, for

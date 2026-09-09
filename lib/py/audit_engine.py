@@ -575,8 +575,19 @@ class AuditEngine:
         threshold_intent = get_int(self.config, "THRESHOLD_SUBNET_INTENT", 20)
         strikes_required = get_int(self.config, "STRIKES_REQUIRED", 2)
 
+        # SubnetCoordinatedAttack sums intent across every member, so one loud
+        # address can carry a whole /24 over threshold_intent on its own -- see
+        # subnet_intent_contributors(). Requiring more than one contributor is
+        # what "coordinated" is supposed to mean; below that, it starts at TEMP
+        # rather than PERMANENT, since a single actor sharing a range with real
+        # neighbours is exactly the CGNAT case the min_members check exists for.
+        min_contributors = get_int(self.config, "SUBNET_MIN_CONTRIBUTORS", 2)
+        contributor_floor = get_int(self.config, "SUBNET_CONTRIBUTOR_FLOOR", 0)
+
         window = self.parser.window
         proposed = {}
+        contributors = window.subnet_intent_contributors(
+            prefix_v4, prefix_v6, contributor_floor)
 
         for cidr, agg in window.subnet_rollup(prefix_v4, prefix_v6).items():
             members = agg.get("members", 0)
@@ -597,7 +608,8 @@ class AuditEngine:
             elif intent > threshold_intent:
                 reason = (f"SubnetCoordinatedAttack | {members} hosts | "
                           f"brute force/recon: {intent}x")
-                tier = TIER_PERMANENT
+                tier = (TIER_PERMANENT if contributors.get(cidr, 0) >= min_contributors
+                        else TIER_TEMP)
             elif bw_strikes >= strikes_required and not self._volume_suspended():
                 mb = agg["peak_bw"] / 1024 / 1024
                 reason = (f"SubnetHighBandwidth | {members} hosts | "
@@ -663,8 +675,14 @@ class AuditEngine:
         threshold_intent = get_int(self.config, "THRESHOLD_SUBNET_INTENT", 20)
         strikes_required = get_int(self.config, "STRIKES_REQUIRED", 2)
 
+        # Same fix as the /24 tier in _evaluate_subnets(): a combined intent sum
+        # says nothing about how many of the /64s it came from.
+        min_contributors = get_int(self.config, "SUBNET_MIN_CONTRIBUTORS", 2)
+        contributor_floor = get_int(self.config, "SUBNET_CONTRIBUTOR_FLOOR", 0)
+
         window = self.parser.window
         wide = {}
+        contributors = window.subnet_intent_contributors(24, prefix, contributor_floor)
 
         for cidr, agg in window.subnet_rollup(24, prefix).items():
             if ":" not in cidr:
@@ -681,7 +699,8 @@ class AuditEngine:
             elif intent > threshold_intent:
                 reason = (f"Subnet6CoordinatedAttack | {members} /64s | "
                           f"brute force/recon: {intent}x")
-                tier = TIER_PERMANENT
+                tier = (TIER_PERMANENT if contributors.get(cidr, 0) >= min_contributors
+                        else TIER_TEMP)
             elif self._volume_suspended():
                 continue
             elif window.net_strikes(agg, "bw", threshold_bw_bytes) >= strikes_required:

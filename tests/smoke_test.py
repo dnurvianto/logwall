@@ -903,6 +903,49 @@ check("subnet: fewer hosts than SUBNET_MIN_IPS never yields a range",
       "185.199.20.0/24" not in few_verdict,
       [k for k in few_verdict if "/" in k])
 
+# ---- subnet coordinated-attack: one loud member must not carry the whole /24 --
+# Regression for a real incident (sleman, 2026-09-04): an Indonesian mobile
+# carrier's /24 was blocked PERMANENT as SubnetCoordinatedAttack on nine active
+# members, of which exactly one individually tripped any intent signal at all.
+# subnet_rollup() sums wp+xmlrpc+scan+p401 across the whole network, so that one
+# member alone crossed THRESHOLD_SUBNET_INTENT and dragged eight ordinary
+# Android browsers sharing its CGNAT range down with it.
+coord_state = os.path.join(work, "coord_state")
+os.makedirs(coord_state, exist_ok=True)
+coord_cfg = dict(sub_cfg)
+coord_cfg["STATE_DIR"] = steady(coord_state)
+coord = log_parser.LogParserEngine(coord_cfg)
+coord.discover_log_files = lambda *a, **k: []
+coord.discover_auth_logs = lambda *a, **k: []
+now_c = int(time.time())
+
+# lone_net: 6 active hosts, only ONE individually generates any intent signal
+# (scan=25 > THRESHOLD_SUBNET_INTENT default 20); the other 5 are plain
+# browsing -- hits only, zero wp/xmlrpc/scan/p401. Exactly the CGNAT shape.
+coord.window.add("185.199.40.1", "scan", 25, now_c)
+for host in range(2, 7):
+    coord.window.add(f"185.199.40.{host}", "hits", 10, now_c)
+
+# coord_net: same combined intent (25), but spread across 3 members who each
+# individually tripped a signal -- genuine coordination.
+coord.window.add("185.199.41.1", "wp", 10, now_c)
+coord.window.add("185.199.41.2", "xmlrpc", 9, now_c)
+coord.window.add("185.199.41.3", "scan", 6, now_c)
+for host in range(4, 7):
+    coord.window.add(f"185.199.41.{host}", "hits", 10, now_c)
+
+coord_engine = apply_engine.ApplyEngine(coord_cfg)
+coord_engine.audit.parser = coord
+coord_engine.audit.parser.cdn_check = coord_engine.guard.is_cdn_edge_ip
+coord_verdict = coord_engine.audit.evaluate_candidates()
+
+check("subnet coordinated: single contributor starts at TEMP, not PERMANENT",
+      coord_verdict.get("185.199.40.0/24", {}).get("tier") == "TEMP",
+      coord_verdict.get("185.199.40.0/24"))
+check("subnet coordinated: multiple contributors still get PERMANENT",
+      coord_verdict.get("185.199.41.0/24", {}).get("tier") == "PERMANENT",
+      coord_verdict.get("185.199.41.0/24"))
+
 # ------------------------------------------------- CSF coordination delta list
 eng_csf = apply_engine.ApplyEngine(cfg)
 eng_csf.added = [

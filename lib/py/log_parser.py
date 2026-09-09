@@ -592,6 +592,48 @@ class TrafficWindow:
         return sum(1 for m in entry.get("_buckets", [])
                    if m.get(metric, 0) > threshold)
 
+    def subnet_intent_contributors(self, prefix_v4=24, prefix_v6=64, floor=0):
+        """
+        How many distinct addresses in each network individually cleared `floor`
+        on the wp+xmlrpc+scan+p401 sum, the same one subnet_rollup() sums across
+        every member combined.
+
+        subnet_rollup() answers "how much intent came out of this network" but
+        not "from how many of its members" -- a single loud address and twenty
+        quiet ones both land on the same combined number. Measured on a
+        production host (sleman, 2026-09-04): a /24 belonging to an Indonesian
+        mobile carrier was blocked PERMANENT as SubnetCoordinatedAttack on nine
+        active members, of which exactly one individually tripped any signal at
+        all. The other eight were ordinary Android browsers whose only fault
+        was sharing that carrier's CGNAT range with it. Coordination means more
+        than one actor; this counts how many actually were, so the caller can
+        require it before ever proposing the range.
+        """
+        counts = {}
+        for ip_str, buckets in self.entries.items():
+            if prefix_v4 == 24 and "." in ip_str and ":" not in ip_str:
+                octets = ip_str.split(".")
+                if len(octets) != 4:
+                    continue
+                key = "{}.{}.{}.0/24".format(*octets[:3])
+            else:
+                base = ip_str.split("/", 1)[0]
+                try:
+                    key = str(ipaddress.ip_network(
+                        "{}/{}".format(base,
+                                       prefix_v4 if "." in base and ":" not in base
+                                       else prefix_v6),
+                        strict=False))
+                except ValueError:
+                    continue
+
+            intent = sum(m.get("wp", 0) + m.get("xmlrpc", 0)
+                         + m.get("scan", 0) + m.get("p401", 0)
+                         for m in self._recent(buckets, self.intent_buckets))
+            if intent > floor:
+                counts[key] = counts.get(key, 0) + 1
+        return counts
+
 
 def _atomic_write_json(path, payload):
     os.makedirs(os.path.dirname(path), exist_ok=True)
