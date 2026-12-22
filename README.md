@@ -1,6 +1,21 @@
-# logwall
+<div align="center">
 
-**An HTTP abuse blocker that is safe to install.**
+# 🛡️ logwall
+### *An HTTP Abuse Blocker That Is Safe to Install*
+
+[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Universal%20Linux-lightgrey.svg?logo=linux&logoColor=white)](https://www.kernel.org/)
+[![CDN](https://img.shields.io/badge/CDN--Safe-Cloudflare%20%7C%20XFF-orange.svg)](#why-this-exists)
+[![Firewall](https://img.shields.io/badge/Layer-firewalld%20%7C%20ufw%20%7C%20iptables-success.svg)](#what-it-does)
+
+**CDN-Safe, Anti-Lockout Layer Above Your Existing Linux Firewall.**
+
+[Why this exists](#why-this-exists) • [What it does](#what-it-does) • [Safety Guards](#what-makes-it-safe) • [Worked Example](#a-worked-example) • [Scope](#scope) • [Alternatives](#alternatives) • [Install](#install) • [Commands](#commands) • [Tests](#tests) • [Licence](#licence)
+
+</div>
+
+---
 
 logwall reads your web and authentication logs, works out which addresses are
 actually abusing the server, and blocks them — without ever locking you out, and
