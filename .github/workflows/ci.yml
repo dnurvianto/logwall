@@ -19,10 +19,10 @@ jobs:
       fail-fast: false
       matrix:
         # The supported floor is Python 3.6, because AlmaLinux 8 ships 3.6 and dropping it
-        # would drop every RHEL 8 host. GitHub runners no longer offer 3.6, so the floor is
-        # verified by hand on real hosts (3.6.8 / 3.9 / 3.11 all pass) and what runs here is
-        # the range the runners can still provide.
-        python: ["3.9", "3.11", "3.13"]
+        # would drop every RHEL 8 host. GitHub runners on Ubuntu 26.04 no longer offer 3.6/3.9,
+        # so the floor is verified by hand on real hosts (3.6.8 / 3.9 / 3.11 all pass) and what
+        # runs here is the range the runners can still provide.
+        python: ["3.11", "3.13"]
 
     steps:
       - uses: actions/checkout@v4
